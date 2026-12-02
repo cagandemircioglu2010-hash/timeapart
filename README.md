@@ -6,6 +6,8 @@ TimeApart is a browser tool for family caregivers who manage several medicines f
 
 **Live demo:** https://cagandemircioglu2010-hash.github.io/timeapart/
 
+![TimeApart plan compared with the meal-time shortcut](docs/screenshots/01-plan-vs-shortcut.png)
+
 > Planning aid, not medical advice. TimeApart does not know drug interactions; it only applies the rules that are entered. Any new schedule should be confirmed with a pharmacist or prescriber.
 
 ---
@@ -25,6 +27,14 @@ The everyday moment: a new prescription (say, a 7-day antibiotic) arrives with a
 2. Read the comparison. Tying every medicine to a meal needs 3 pill times but breaks 2 label rules. The TimeApart plan needs 4 pill times and keeps all 11 checks. Every dose lists why it sits where it does.
 3. Click **Rules that can’t fit**, where calcium is split into two doses. No schedule exists. The page names the conflicting rule and lists single changes that would allow a plan: one under the caregiver’s control (a later bedtime) and questions for the pharmacist. **Preview** shows any of them; **Undo** restores the original.
 4. Edit anything, or click **Start blank** and enter a real regimen. The plan can be printed as a fridge card, downloaded as calendar reminders (`.ics`), or shared as a link.
+
+| Every dose explains its time | When nothing fits, the conflict is named |
+| --- | --- |
+| ![Schedule with reasons](docs/screenshots/02-schedule-with-reasons.png) | ![Conflict explained](docs/screenshots/03-conflict-explained.png) |
+| **One-click preview of a suggested change** | **Printable card for the fridge** |
+| ![Preview a fix](docs/screenshots/05-preview-a-fix.png) | ![Print card](docs/screenshots/06-print-card.png) |
+
+![Phone layout](docs/screenshots/04-phone-layout.png)
 
 ## How it works
 
