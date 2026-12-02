@@ -84,6 +84,22 @@ function writeHash() {
   }
 }
 
+/** Loads state from the address (#p=…), or an example if there is none. Used at start and when a link is pasted into an open tab. */
+function loadFromAddress() {
+  const { state: fromHash, bad } = readHash();
+  preview = null;
+  if (fromHash) {
+    state = fromHash;
+    setActiveSample(null);
+    $('#sample-note').textContent = 'Showing the plan saved in this link.';
+  } else {
+    loadSample('antibiotic');
+    if (bad) $('#sample-note').textContent = `That link could not be read, so an example is shown. ${SAMPLES.antibiotic.note}`;
+  }
+  renderForm();
+  runPlan();
+}
+
 function clearHash() {
   try {
     history.replaceState(null, '', location.pathname + location.search);
@@ -765,17 +781,11 @@ async function copyLink() {
 
 function init() {
   renderSources();
-  const { state: fromHash, bad } = readHash();
-  if (fromHash) {
-    state = fromHash;
-    setActiveSample(null);
-    $('#sample-note').textContent = 'Showing the plan saved in this link.';
-  } else {
-    loadSample('antibiotic');
-    if (bad) $('#sample-note').textContent = `That link could not be read, so an example is shown. ${SAMPLES.antibiotic.note}`;
-  }
-  renderForm();
-  runPlan();
+  loadFromAddress();
+  // replaceState() never fires hashchange, so this only runs when someone pastes or follows a different link.
+  window.addEventListener('hashchange', () => {
+    if (location.hash.startsWith('#p=')) loadFromAddress();
+  });
 
   const form = $('#planner');
   form.addEventListener('input', onField);
