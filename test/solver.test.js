@@ -10,6 +10,7 @@ import {
   mealRoutinePlan,
   distinctTimes,
   diagnose,
+  applyPatch,
   toICS,
   apartOK,
   timingOK,
@@ -107,6 +108,68 @@ test('boundary: a gap exactly equal to the rule passes, one step less fails', ()
   assert.equal(tooShort.status, 'infeasible');
 });
 
+test('one-way spacing requires the stated ordering and inclusive minimum', () => {
+  const a = hm('08:00');
+  const b = hm('12:00');
+  assert.equal(apartOK(a, a, 240, 0), false);
+  assert.equal(apartOK(a, b - 1, 240, 0), false);
+  assert.equal(apartOK(a, b, 240, 0), true);
+  assert.equal(apartOK(b, a, 240, 0), false);
+  assert.equal(apartOK(b, a, 0, 240), true);
+  assert.equal(apartOK(b - 1, a, 0, 240), false);
+  assert.equal(apartOK(a, b, 0, 240), false);
+  assert.equal(apartOK(a, a, 0, 240), false);
+  assert.equal(apartOK(hm('21:00'), DAY + hm('01:00'), 240, 0), true);
+
+  const meds = [
+    { id: 'a', name: 'A', doses: 1, food: 'any' },
+    { id: 'b', name: 'B', doses: 1, food: 'any' },
+  ];
+  for (const [beforeH, afterH, expected] of [[4, 0, [[a], [b]]], [0, 4, [[b], [a]]]]) {
+    const rules = [{ id: 'r', a: 'a', b: 'b', beforeH, afterH }];
+    const m = model(simpleInput({ wake: '08:00', bed: '12:00', meds, rules }));
+    assert.equal(checkPlan(m, [[a], [a]]).ok, false);
+    assert.equal(checkPlan(m, expected.slice().reverse()).ok, false);
+    const plan = solve(m);
+    assert.equal(plan.status, 'ok');
+    assert.deepEqual(plan.times, expected);
+    assert.equal(checkPlan(m, plan.times).ok, true);
+    assert.equal(solve(model(simpleInput({ wake: '08:00', bed: '11:45', meds, rules }))).status, 'infeasible');
+  }
+});
+
+test('the breakfast rule uses the named meal, even when another meal is earlier', () => {
+  const input = simpleInput({
+    meals: [['lunch', '11:00'], ['breakfast', '12:30'], ['dinner', '18:30']],
+    meds: [{ id: 'a', name: 'A', doses: 1, food: 'before_breakfast' }],
+  });
+  const m = model(input);
+  assert.equal(timingOK(m, m.meds[0], hm('10:30')), false);
+  assert.equal(timingOK(m, m.meds[0], hm('12:00')), true);
+  assert.equal(checkPlan(m, [[hm('12:00')]]).ok, true);
+  input.day.meals.find((meal) => meal.id === 'breakfast').on = false;
+  const withoutBreakfast = model(input);
+  const result = solve(withoutBreakfast);
+  assert.equal(result.status, 'infeasible');
+  assert.match(result.unary[0].reason, /Breakfast is switched off or missing/);
+  assert.equal(checkPlan(withoutBreakfast, [[hm('10:30')]]).ok, false);
+  const fix = diagnose(input).dayFixes.find((f) => f.text.startsWith('Turn breakfast back on'));
+  assert.ok(fix);
+  assert.equal(solve(model(applyPatch(input, fix.patch))).status, 'ok');
+});
+
+test('simpler example reduces a valid three-time routine to the two-time minimum', () => {
+  const m = model(SAMPLES.simpler.input());
+  const baseline = mealRoutinePlan(m);
+  assert.equal(distinctTimes(baseline), 3);
+  assert.equal(checkPlan(m, baseline).ok, true);
+  const res = solve(m);
+  assert.equal(res.status, 'ok');
+  assert.equal(res.distinct, 2);
+  assert.equal(res.optimal, true);
+  assert.equal(checkPlan(m, res.times).ok, true);
+});
+
 test('medicines without rules share a single pill time', () => {
   const meds = ['A', 'B', 'C'].map((n) => ({ id: n, name: n, doses: 1, food: 'any' }));
   const res = solve(model(simpleInput({ meds })));
@@ -159,7 +222,7 @@ test('validation catches bad input instead of planning', () => {
   const noMeals = { ...base, day: { ...base.day, meals: base.day.meals.map((x) => ({ ...x, on: false })) } };
   const res = solve(model(noMeals));
   assert.equal(res.status, 'infeasible');
-  assert.ok(res.unary.some((u) => /no meals are switched on/.test(u.reason)));
+  assert.ok(res.unary.some((u) => /Breakfast is switched off or missing/.test(u.reason)));
 
   const bad = SAMPLES.antibiotic.input();
   bad.meds[1].gapH = '';
@@ -230,7 +293,11 @@ test('solver optimum equals brute force on 120 random small regimens', () => {
     const rules = [];
     for (let i = 0; i < nMeds; i++) {
       for (let j = i + 1; j < nMeds; j++) {
-        if (r() < 0.6) rules.push({ id: `r${i}${j}`, a: `m${i}`, b: `m${j}`, beforeH: Math.floor(r() * 7), afterH: 1 + Math.floor(r() * 6) });
+        if (r() < 0.6) {
+          const beforeH = Math.floor(r() * 7);
+          const afterH = Math.floor(r() * 7);
+          rules.push({ id: `r${i}${j}`, a: `m${i}`, b: `m${j}`, beforeH, afterH: beforeH || afterH ? afterH : 1 });
+        }
       }
     }
     const input = simpleInput({
@@ -253,6 +320,13 @@ test('solver optimum equals brute force on 120 random small regimens', () => {
     }
   }
   assert.ok(feasible > 30, `enough feasible cases exercised (${feasible})`);
+});
+
+test('the independent checker rejects a plan with a missing or extra dose', () => {
+  const m = model(simpleInput({ meds: [{ id: 'a', name: 'A', doses: 1, food: 'any' }] }));
+  assert.equal(checkPlan(m, [[]]).ok, false);
+  assert.equal(checkPlan(m, [[hm('08:00'), hm('09:00')]]).ok, false);
+  assert.equal(checkPlan(m, [[hm('08:00')]]).ok, true);
 });
 
 test('calendar export has one repeating reminder per dose', () => {

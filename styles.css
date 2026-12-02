@@ -142,16 +142,26 @@ a {
 /* ---------- intro ---------- */
 
 .intro {
-  padding-top: 28px;
-  padding-bottom: 8px;
+  display: grid;
+  gap: 20px;
+  align-items: center;
+  padding-top: clamp(22px, 4vw, 52px);
+  padding-bottom: clamp(16px, 3vw, 32px);
+}
+
+@media (min-width: 820px) {
+  .intro {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: clamp(24px, 5vw, 64px);
+  }
 }
 
 .intro h1 {
-  font-size: clamp(1.6rem, 1.1rem + 2vw, 2.4rem);
-  line-height: 1.15;
-  letter-spacing: -0.01em;
-  margin: 0 0 12px;
-  max-width: 22ch;
+  font-size: clamp(2rem, 1.25rem + 2.5vw, 3.2rem);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  margin: 0 0 14px;
+  max-width: 19ch;
 }
 
 .lede {
@@ -169,8 +179,9 @@ a {
 }
 
 .examples-label {
-  font-weight: 600;
-  margin-right: 4px;
+  flex-basis: 100%;
+  font-weight: 700;
+  font-size: 0.9rem;
 }
 
 .chip {
@@ -203,30 +214,52 @@ a {
   min-height: 1.5em;
 }
 
-.jump {
+.overview {
+  background: var(--brand-soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(16px, 3vw, 28px);
+}
+
+.overview[data-state="conflict"] {
+  background: var(--warn-bg);
+}
+
+.overview[data-state="input"] {
+  background: var(--surface);
+}
+
+.overview h2 {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.overview-title {
+  font-size: clamp(1.5rem, 1rem + 1.5vw, 2.15rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.035em;
+  margin: 0;
+}
+
+.overview-detail {
+  margin: 8px 0 0;
+}
+
+.overview-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 12px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: var(--brand);
-  color: var(--on-brand);
-  font-weight: 700;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.overview-actions a {
   text-decoration: none;
 }
 
-.jump.is-bad {
-  background: var(--warn-bg);
-  color: var(--warn);
-  border: 1px solid var(--warn);
-}
-
-@media (min-width: 1000px) {
-  .jump {
-    display: none;
-  }
+.planner[inert] {
+  opacity: 0.65;
 }
 
 /* ---------- layout ---------- */
@@ -569,13 +602,8 @@ select:hover {
 }
 
 .badge-ok {
-  background: var(--ok);
-  color: var(--surface);
-}
-
-.badge-bad {
-  background: var(--bad);
-  color: var(--surface);
+  color: var(--ok);
+  background: var(--surface);
 }
 
 .compare {

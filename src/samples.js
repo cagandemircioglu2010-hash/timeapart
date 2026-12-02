@@ -78,6 +78,20 @@ export const SAMPLES = {
       'Same fictional example, but calcium carbonate is split into two 500 mg doses. Watch how TimeApart explains the conflict instead of guessing.',
     input: () => antibioticRegimen(2),
   },
+  simpler: {
+    title: 'Simpler routine',
+    note: 'Fictional example: three medicines with meal, bedtime and spacing instructions. See which doses can share a time.',
+    input: () => ({
+      v: 1,
+      day: day(),
+      meds: [
+        { id: 'a', name: 'Medicine A', doses: 2, food: 'any', gapH: 8, courseDays: '' },
+        { id: 'b', name: 'Medicine B', doses: 1, food: 'bedtime', gapH: '', courseDays: '' },
+        { id: 'c', name: 'Medicine C', doses: 1, food: 'with_meal', gapH: '', courseDays: '' },
+      ],
+      rules: [{ id: 'r1', a: 'c', b: 'b', beforeH: 4, afterH: 0 }],
+    }),
+  },
   blank: {
     title: 'Start blank',
     note: 'Enter your own day, medicines and the spacing rules from the labels or the pharmacist.',

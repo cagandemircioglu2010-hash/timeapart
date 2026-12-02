@@ -1,8 +1,8 @@
 # TimeApart
 
-**Fit every medicine timing rule into the fewest pill times a day.**
+**Fewer pill times. Every timing rule checked.**
 
-TimeApart is a browser tool for family caregivers who manage several medicines for someone else. Enter the waking day, the medicines and the spacing rules from their labels (for example *“take 2 hours before or 6 hours after calcium”*). TimeApart then finds the daily schedule with the **fewest separate pill times that breaks none of the rules**. If no such schedule exists, it explains which rules conflict and which single change would make one possible.
+TimeApart is a browser tool for family caregivers who manage several medicines for someone else. Enter the waking day, the medicines and the spacing rules from their labels (for example *“take 2 hours before or 6 hours after calcium”*). TimeApart searches for the **fewest daily pill times that satisfy the rules entered**. When no schedule fits, it explains the conflict and lets you preview possible changes to discuss with a pharmacist. The browser considers a 15-minute grid and key times around meals.
 
 **Live demo:** https://cagandemircioglu2010-hash.github.io/timeapart/
 
@@ -23,15 +23,15 @@ The everyday moment: a new prescription (say, a 7-day antibiotic) arrives with a
 
 ## Try it in 60 seconds
 
-1. Open the [live demo](https://cagandemircioglu2010-hash.github.io/timeapart/). The **New antibiotic** example is already planned. It is a fictional parent on levothyroxine, metformin, calcium carbonate, atorvastatin and a new ciprofloxacin course.
-2. Read the comparison. Tying every medicine to a meal needs 3 pill times but breaks 2 label rules. The TimeApart plan needs 4 pill times and keeps all 11 checks. Every dose lists why it sits where it does.
-3. Click **Rules that can’t fit**, where calcium is split into two doses. No schedule exists. The page names the conflicting rule and lists single changes that would allow a plan: one under the caregiver’s control (a later bedtime) and questions for the pharmacist. **Preview** shows any of them; **Undo** restores the original.
-4. Edit anything, or click **Start blank** and enter a real regimen. The plan can be printed as a fridge card, downloaded as calendar reminders (`.ics`), or shared as a link.
+1. Open the [live demo](https://cagandemircioglu2010-hash.github.io/timeapart/). **New antibiotic** compares a three-time shortcut that breaks two spacing rules with a four-time plan that passes all 11 checks. Select **See the plan** to see why each dose was placed where it was.
+2. Select **Simpler routine**. With different fictional instructions, the solver reduces a valid three-time routine to two times by grouping compatible doses.
+3. Select **Rules that can’t fit**. The app points to the conflicting spacing rule. Preview the later bedtime, then undo it to restore the original plan. Preview changes stay temporary.
+4. Select **Print schedule and rules** on a verified plan to see the handoff for pharmacist review. **Start blank** opens the editor. Verified plans can also be downloaded as calendar reminders (`.ics`) or shared with someone helping with care.
 
 | Every dose explains its time | When nothing fits, the conflict is named |
 | --- | --- |
 | ![Schedule with reasons](docs/screenshots/02-schedule-with-reasons.png) | ![Conflict explained](docs/screenshots/03-conflict-explained.png) |
-| **One-click preview of a suggested change** | **Printable card for the fridge** |
+| **One-click preview of a suggested change** | **Printable schedule for pharmacist review** |
 | ![Preview a fix](docs/screenshots/05-preview-a-fix.png) | ![Print card](docs/screenshots/06-print-card.png) |
 
 ![Phone layout](docs/screenshots/04-phone-layout.png)
@@ -44,12 +44,12 @@ All logic lives in [`src/solver.js`](src/solver.js) and runs in the browser.
 2. **Per-dose rules** narrow each dose's allowed times:
    - *with a meal* means at a meal time;
    - *empty stomach* means at least 1 h before or 2 h after every meal;
-   - *30–60 min before breakfast*;
+   - *30–60 min before breakfast* requires an enabled breakfast time;
    - *at bedtime*;
    - *any time*.
 3. **Pairwise rules:**
    - Doses of the same medicine keep a minimum gap, including the overnight gap back to the next morning's first dose.
-   - A spacing rule “take A at least *x* h before or *y* h after B” must hold for every pair of doses. It is also checked against yesterday's and tomorrow's doses, because the plan repeats daily.
+   - A two-direction spacing rule is checked against every dose pair, including neighboring days. A before-only or after-only rule orders the dose pairs within the same waking day, which can extend past midnight.
 4. **Search.** A depth-first branch-and-bound search with forward checking:
    - It always places the most constrained dose next.
    - It tries already-used pill times first.
@@ -82,10 +82,10 @@ npm test
 
 The suite needs Node 18 or newer and no dependencies. It covers:
 
-- the hand-worked optimum above, and the two rules the meal-time shortcut breaks;
+- the hand-worked four-time optimum, the two rules the shortcut breaks, and the separate example that reduces a valid three-time routine to two;
 - the infeasible example, its diagnosis (bedtime 00:30 works; 23:30 does not), and the conflicting rule;
-- boundary cases: a gap exactly equal to the rule passes, and 15 minutes less fails;
-- the empty-stomach window edges, and spacing across midnight;
+- one-sided and two-sided spacing, including exact boundaries, reversed order and simultaneous doses;
+- the empty-stomach window edges, spacing across midnight, and a missing or out-of-order breakfast;
 - input validation (missing gaps, duplicate names, a rule that uses the same medicine twice, impossible days);
 - **brute-force cross-check:** for 120 random small regimens, an exhaustive search validated by the independent checker gives the same minimum as the solver, and the same verdict when no plan exists;
 - calendar export (one repeating event per dose, course length, 75-octet line folding) and share-link round trips.
@@ -112,7 +112,7 @@ Then open http://localhost:8080. ES modules need a server; opening `index.html` 
 - TimeApart only knows the rules it is given. It does not check drug interactions or doses.
 - It plans one repeating day. Weekly, alternate-day or tapering schedules are not modelled.
 - “With a meal” means at the start of a meal, and “empty stomach” uses the common 1 h before / 2 h after convention. Individual labels can differ.
-- Times use a 15-minute grid.
+- The search uses a 15-minute grid plus key times around meals. A schedule can exist at a minute the grid does not cover.
 - Very large regimens (around 8 or more medicines with several doses each) can hit the in-browser time limit. The result is then labelled “best found”.
 - The interface is English-only, and nothing is saved beyond the URL.
 

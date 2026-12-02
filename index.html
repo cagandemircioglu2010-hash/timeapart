@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TimeApart — medicine timing planner</title>
-  <meta name="description" content="Turn label rules like “take 4 hours apart from calcium” into a daily medicine schedule with the fewest pill times. Runs in your browser.">
+  <meta name="description" content="Find the fewest daily pill times that satisfy the timing rules you enter. See what fits, what conflicts, and what to discuss with a pharmacist.">
   <meta name="theme-color" content="#0f6b5c">
   <meta property="og:title" content="TimeApart — medicine timing planner">
-  <meta property="og:description" content="Fewest pill times a day, every label timing rule kept — or a clear explanation of why no schedule fits.">
+  <meta property="og:description" content="An interactive medicine timing planner for family caregivers. Compare schedules and see which rules fit or conflict.">
   <meta property="og:image" content="https://cagandemircioglu2010-hash.github.io/timeapart/docs/thumbnail.png">
   <meta property="og:url" content="https://cagandemircioglu2010-hash.github.io/timeapart/">
   <meta name="twitter:card" content="summary_large_image">
@@ -16,7 +16,7 @@
   <script type="module" src="src/app.js"></script>
 </head>
 <body>
-  <a class="skip-link" href="#results-heading">Skip to the plan</a>
+  <a class="skip-link" href="#results-heading" data-jump="results-heading">Skip to the plan</a>
 
   <header class="site-header">
     <div class="wrap header-row">
@@ -34,28 +34,33 @@
 
   <main id="main">
     <section class="intro wrap" aria-labelledby="intro-heading">
-      <h1 id="intro-heading">Fit every medicine timing rule into the fewest pill times a day</h1>
-      <p class="lede">
-        For family caregivers juggling label instructions like <q>take 30–60 minutes before breakfast</q> or
-        <q>take 2 hours before or 6 hours after calcium</q>. Enter the day, the medicines and the spacing rules.
-        TimeApart checks every allowed time and returns the schedule with the fewest pill times that breaks no rule,
-        or explains exactly why no schedule exists.
-      </p>
-      <div class="examples" role="group" aria-labelledby="examples-label">
-        <span id="examples-label" class="examples-label">Try an example:</span>
-        <button type="button" class="chip" data-sample="antibiotic" aria-pressed="false">New antibiotic</button>
-        <button type="button" class="chip" data-sample="conflict" aria-pressed="false">Rules that can’t fit</button>
-        <button type="button" class="chip" data-sample="blank" aria-pressed="false">Start blank</button>
+      <div class="intro-copy">
+        <h1 id="intro-heading">Fewer pill times. Every timing rule checked.</h1>
+        <p class="lede">TimeApart helps family caregivers fit medicine timing rules into a daily routine. Enter the instructions you have, then see which doses can share a time and which rules get in the way.</p>
+        <div class="examples" role="group" aria-labelledby="examples-label">
+          <span id="examples-label" class="examples-label">Try a fictional example</span>
+          <button type="button" class="chip" data-sample="antibiotic" aria-pressed="false">New antibiotic</button>
+          <button type="button" class="chip" data-sample="simpler" aria-pressed="false">Simpler routine</button>
+          <button type="button" class="chip" data-sample="conflict" aria-pressed="false">Rules that can’t fit</button>
+        </div>
+        <p class="sample-note" id="sample-note"></p>
       </div>
-      <p class="sample-note" id="sample-note"></p>
-      <a class="jump" id="jump" href="#results-heading">See the plan ↓</a>
+      <div class="overview" id="overview">
+        <h2>Plan preview</h2>
+        <p class="overview-title" id="overview-title">Checking the rules…</p>
+        <p class="overview-detail" id="overview-detail"></p>
+        <div class="overview-actions">
+          <a class="btn btn-primary" id="jump" href="#results-heading" data-jump="results-heading">See the plan</a>
+          <button type="button" class="btn btn-secondary" data-sample="blank" aria-pressed="false">Start blank</button>
+        </div>
+      </div>
     </section>
 
     <div class="wrap layout">
       <form id="planner" class="planner" novalidate aria-labelledby="planner-heading">
         <h2 id="planner-heading" class="visually-hidden">Your medicines and day</h2>
 
-        <fieldset class="panel" id="day-panel">
+        <fieldset class="panel" id="day-panel" tabindex="-1">
           <legend><span class="step">1</span> The day</legend>
           <div id="day-fields"></div>
         </fieldset>
@@ -69,7 +74,7 @@
 
         <fieldset class="panel" id="rules-panel">
           <legend><span class="step">3</span> Spacing rules from the label</legend>
-          <p class="hint">A label that says <q>take 4 hours apart from calcium</q> becomes 4 h before or 4 h after. Leave a box at 0 if the label only mentions one direction.</p>
+          <p class="hint">For <q>4 hours apart</q>, enter 4 in both boxes. If the label specifies only before or only after, enter 0 for the unused direction. A one-direction rule compares doses within the same waking day.</p>
           <div id="rule-list" class="rule-list"></div>
           <button type="button" class="btn btn-secondary" data-action="add-rule">+ Add spacing rule</button>
         </fieldset>
@@ -97,7 +102,7 @@
     <div class="wrap footer-grid">
       <section aria-labelledby="how-heading">
         <h2 id="how-heading">How it works</h2>
-        <p>Each dose may only go at times its own rule allows (with a meal, on an empty stomach, before breakfast…). A branch-and-bound search then tries combinations, dropping any that break a spacing rule, and proves which plan needs the fewest separate pill times. Ties go to times next to waking, meals or bedtime, which are easier to remember. Every plan is re-checked by a separate checker, which produces the ✓ and ✗ lines.</p>
+        <p>Each dose may only go at times its own rule allows (with a meal, on an empty stomach, before breakfast…). A branch-and-bound search finds the fewest separate pill times across the grid and key times around meals. If it reaches the time limit, it labels the result “best found.” An independent check explains which rules each schedule satisfies.</p>
         <p>Everything runs in your browser. Nothing is uploaded. When you edit or share a plan it is stored only in the page address after the <code>#</code>, which browsers do not send to the server.</p>
       </section>
       <section aria-labelledby="sources-heading">

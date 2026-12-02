@@ -164,7 +164,7 @@ export function buildModel(input, opts = {}) {
   });
 
   if (errors.length) return { errors, model: null };
-  return { errors, model: { wake, bed, meals, meds, rules, step } };
+  return { errors, model: { wake, bed, meals, breakfast: meals.find((meal) => meal.id === 'breakfast'), meds, rules, step } };
 }
 
 // ---------- constraint primitives ----------
@@ -180,7 +180,7 @@ export function timingOK(model, med, t) {
     case 'empty':
       return model.meals.every((m) => t <= m.t - 60 || t >= m.t + 120);
     case 'before_breakfast': {
-      const b = model.meals[0];
+      const b = model.breakfast;
       return !!b && t >= b.t - 60 && t <= b.t - 30;
     }
     case 'bedtime':
@@ -193,9 +193,12 @@ export function timingOK(model, med, t) {
 /**
  * Spacing rule check for one dose of A (time ta) against one dose of B (time tb):
  * A must be at least `before` minutes before B, or at least `after` minutes after B.
- * The plan repeats every day, so A is also compared with yesterday's and tomorrow's B.
+ * A zero disables that alternative. A one-sided rule orders doses within the same
+ * waking day, which may cross midnight. Two-sided spacing also applies between days.
  */
 export function apartOK(ta, tb, before, after) {
+  if (before === 0) return ta - tb >= after;
+  if (after === 0) return tb - ta >= before;
   for (const shift of [-DAY, 0, DAY]) {
     const x = ta + shift;
     if (!(x <= tb - before || x >= tb + after)) return false;
@@ -408,8 +411,8 @@ function explainTimingFailure(model, med) {
         ? `${med.name} must be taken with a meal, but no meal time works.`
         : `${med.name} must be taken with a meal, but no meals are switched on.`;
     case 'before_breakfast': {
-      const b = model.meals[0];
-      if (!b) return `${med.name} must be taken before breakfast, but no meals are switched on.`;
+      const b = model.breakfast;
+      if (!b) return `${med.name} needs a breakfast time. Breakfast is switched off or missing.`;
       return `${med.name} needs 30–60 min before breakfast (${formatTime(b.t)}), but you wake up at ${formatTime(model.wake)}.`;
     }
     case 'empty':
@@ -448,12 +451,17 @@ export function timingLabel(food) {
  * `times[i][k]` is the time of dose k of medicine i.
  */
 export function checkPlan(model, times) {
+  const counts = [];
   const timing = [];
   const gaps = [];
   const rules = [];
 
   model.meds.forEach((med, i) => {
-    (times[i] || []).forEach((t, k) => {
+    const ts = times[i] || [];
+    if (ts.length !== med.doses) {
+      counts.push({ med: i, ok: false, text: `${med.name}: expected ${med.doses} doses, found ${ts.length}` });
+    }
+    ts.forEach((t, k) => {
       let ok = t >= model.wake && t <= model.bed;
       let text;
       if (!ok) {
@@ -475,7 +483,7 @@ export function checkPlan(model, times) {
           text = `Too close to ${bad[0].label.toLowerCase()} (${relationText(t - bad[0].t)}); needs 1 h before or 2 h after`;
         }
       } else if (med.food === 'before_breakfast') {
-        const b = model.meals[0];
+        const b = model.breakfast;
         if (!b) {
           ok = false;
           text = 'No breakfast planned';
@@ -495,7 +503,6 @@ export function checkPlan(model, times) {
       timing.push({ med: i, k, t, ok, text });
     });
 
-    const ts = times[i] || [];
     if (ts.length > 1) {
       const sorted = [...ts].sort((a, b) => a - b);
       let minDiff = Infinity;
@@ -514,14 +521,15 @@ export function checkPlan(model, times) {
 
   model.rules.forEach((r, ri) => {
     const pairs = [];
+    const shifts = r.before && r.after ? [0, -DAY, DAY] : [0];
     (times[r.a] || []).forEach((ta, ka) => {
       (times[r.b] || []).forEach((tb, kb) => {
         let ok = true;
         let shown = ta - tb;
         let wrap = false;
-        for (const shift of [0, -DAY, DAY]) {
+        for (const shift of shifts) {
           const d = ta + shift - tb; // positive: A after B
-          const pass = d <= -r.before || d >= r.after;
+          const pass = (r.before > 0 && d <= -r.before) || (r.after > 0 && d >= r.after);
           if (!pass) {
             ok = false;
             shown = d;
@@ -535,9 +543,9 @@ export function checkPlan(model, times) {
     rules.push({ rule: ri, ok: pairs.every((p) => p.ok), text: ruleText(model, r), pairs });
   });
 
-  const all = [...timing, ...gaps, ...rules];
+  const all = [...counts, ...timing, ...gaps, ...rules];
   const broken = all.filter((c) => !c.ok).length;
-  return { ok: broken === 0, broken, total: all.length, timing, gaps, rules };
+  return { ok: broken === 0, broken, total: all.length, counts, timing, gaps, rules };
 }
 
 /** Human sentence for one dose pair of a spacing rule. */
@@ -568,7 +576,7 @@ export function mealRoutinePlan(model) {
     const pool = meals.length >= med.doses ? meals : [...new Set([model.wake, ...meals, model.bed])].sort((a, b) => a - b);
     let ts;
     if (med.food === 'before_breakfast') {
-      const b = meals.length ? meals[0] - 30 : model.wake;
+      const b = model.breakfast ? model.breakfast.t - 30 : model.wake;
       ts = [b, ...spread(pool, med.doses).slice(1)];
     } else if (med.food === 'bedtime') {
       ts = med.doses === 1 ? [model.bed] : [...spread(pool, med.doses - 1), model.bed];
@@ -658,7 +666,12 @@ export function diagnose(input, opts = {}) {
   const wake = shiftClock(input.day.wake, -60);
   tryFix(dayFixes, `Get up at ${wake} instead of ${input.day.wake}`, ['day', 'wake'], wake);
   (input.day.meals || []).forEach((meal, mi) => {
-    if (!meal.on) return;
+    if (!meal.on) {
+      if (meal.id === 'breakfast') {
+        tryFix(dayFixes, `Turn breakfast back on at ${meal.time}`, ['day', 'meals', mi, 'on'], true);
+      }
+      return;
+    }
     for (const d of [-60, 60]) {
       const t = shiftClock(meal.time, d);
       tryFix(dayFixes, `Have ${meal.label.toLowerCase()} at ${t} instead of ${meal.time}`, ['day', 'meals', mi, 'time'], t);

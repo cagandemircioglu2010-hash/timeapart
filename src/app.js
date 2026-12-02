@@ -14,6 +14,7 @@ import {
   formatTime,
   formatDuration,
   pairText,
+  ruleText,
   timingLabel,
 } from './solver.js';
 import { SAMPLES, SOURCES } from './samples.js';
@@ -28,7 +29,7 @@ const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 let state = null;
 let lastPlan = null; // { model, times } for print and calendar export
 let lastFixes = [];
-let preview = null; // { text, before } while a suggested change is being previewed
+let preview = null; // Original form state and example selection while a change is previewed
 let timer = null;
 let idCounter = 0;
 const newId = (prefix) => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -39,6 +40,7 @@ function normalize(s) {
   if (!s || typeof s !== 'object' || !s.day || !Array.isArray(s.meds) || !Array.isArray(s.rules)) return null;
   const defaults = SAMPLES.blank.input().day;
   const meals = Array.isArray(s.day.meals) && s.day.meals.length ? s.day.meals : defaults.meals;
+  if ([...meals, ...s.meds, ...s.rules].some((record) => !record || typeof record !== 'object' || Array.isArray(record))) return null;
   return {
     v: 1,
     day: {
@@ -88,6 +90,7 @@ function writeHash() {
 function loadFromAddress() {
   const { state: fromHash, bad } = readHash();
   preview = null;
+  $('#planner').inert = false;
   if (fromHash) {
     state = fromHash;
     setActiveSample(null);
@@ -115,6 +118,7 @@ function setActiveSample(key) {
 function loadSample(key) {
   state = normalize(SAMPLES[key].input());
   preview = null;
+  $('#planner').inert = false;
   setActiveSample(key);
   $('#sample-note').textContent = SAMPLES[key].note;
   clearHash();
@@ -240,11 +244,6 @@ function onField(e) {
       med.doses = Number(el.value);
       const card = $(`[data-med-card="${CSS.escape(med.id)}"]`);
       if (card) card.dataset.single = String(med.doses <= 1);
-      if (med.doses > 1 && (med.gapH === '' || med.gapH === null)) {
-        med.gapH = 4;
-        const g = $(`input[data-med="${CSS.escape(med.id)}"][data-f="gapH"]`);
-        if (g) g.value = '4';
-      }
     } else {
       med[f] = el.value;
     }
@@ -268,7 +267,9 @@ function onField(e) {
 }
 
 function edited() {
-  preview = null;
+  lastPlan = null;
+  lastFixes = [];
+  renderPrint(null);
   setActiveSample(null);
   $('#sample-note').textContent = '';
   writeHash();
@@ -280,6 +281,13 @@ function schedulePlan() {
 }
 
 function onClick(e) {
+  const jump = e.target.closest('[data-jump]');
+  if (jump) {
+    e.preventDefault();
+    focusSection(jump.dataset.jump);
+    return;
+  }
+
   const btn = e.target.closest('button');
   if (!btn) return;
 
@@ -287,7 +295,7 @@ function onClick(e) {
     loadSample(btn.dataset.sample);
     renderForm();
     runPlan();
-    announce(`Loaded example: ${SAMPLES[btn.dataset.sample].title}.`);
+    if (btn.dataset.sample === 'blank') focusSection('day-panel');
     return;
   }
 
@@ -338,7 +346,7 @@ function onClick(e) {
         return;
       }
       const id = newId('r');
-      state.rules.push({ id, a: state.meds[0].id, b: state.meds[1].id, beforeH: 4, afterH: 4 });
+      state.rules.push({ id, a: '', b: '', beforeH: '', afterH: '' });
       edited();
       renderForm();
       runPlan();
@@ -357,29 +365,32 @@ function onClick(e) {
     case 'apply-fix': {
       const fix = lastFixes[Number(btn.dataset.fix)];
       if (!fix) return;
-      const before = JSON.parse(JSON.stringify(state));
+      preview = {
+        text: fix.text,
+        before: state,
+        sample: $('[data-sample][aria-pressed="true"]')?.dataset.sample,
+      };
       state = normalize(applyPatch(state, fix.patch));
       setActiveSample(null);
-      writeHash();
-      preview = { text: fix.text, before };
+      $('#planner').inert = true;
       renderForm();
       runPlan();
-      focusResults();
+      focusSection('results-heading');
       return;
     }
     case 'undo-fix': {
       if (!preview) return;
       state = preview.before;
+      setActiveSample(preview.sample);
       preview = null;
-      writeHash();
+      $('#planner').inert = false;
       renderForm();
       runPlan();
-      focusResults();
-      announce('Change undone.');
+      focusSection('results-heading');
       return;
     }
     case 'print':
-      window.print();
+      if (lastPlan && !preview) window.print();
       return;
     case 'ics':
       downloadICS();
@@ -391,17 +402,21 @@ function onClick(e) {
   }
 }
 
-function focusResults() {
-  const h = $('#results-heading');
-  h.focus({ preventScroll: true });
-  h.scrollIntoView({ block: 'start' });
+function focusSection(id) {
+  const section = document.getElementById(id);
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ block: 'start' });
 }
 
-function setJump(text, bad) {
-  const j = $('#jump');
-  if (!j) return;
-  j.textContent = `${text} — see the plan ↓`;
-  j.classList.toggle('is-bad', !!bad);
+function setOverview(title, detail, status) {
+  $('#overview').dataset.state = status;
+  $('#overview-title').textContent = title;
+  $('#overview-detail').textContent = detail;
+  const jump = $('#jump');
+  const needsInputs = status === 'input';
+  jump.dataset.jump = needsInputs ? 'day-panel' : 'results-heading';
+  jump.href = `#${jump.dataset.jump}`;
+  jump.textContent = needsInputs ? 'Edit inputs' : status === 'conflict' ? 'See what conflicts' : 'See the plan';
 }
 
 function announce(msg) {
@@ -434,17 +449,25 @@ function runPlan() {
         <ul>${errors.map((e) => `<li><button type="button" class="link-btn" data-focus-field="${esc(e.field)}">${esc(e.message)}</button></li>`).join('')}</ul>
       </div>`;
     renderPrint(null);
-    setJump(`${plural(errors.length, 'field needs', 'fields need')} fixing`, true);
+    setOverview('Add your timing rules', errors[0].message, 'input');
     return;
   }
   const res = solve(model);
-  if (res.status === 'ok') renderPlan(model, res);
-  else renderNoPlan(model, res);
+  if (res.status !== 'ok') {
+    renderNoPlan(res);
+    return;
+  }
+  const check = checkPlan(model, res.times);
+  if (!check.ok) {
+    renderNoPlan({ status: 'invalid-result' });
+    return;
+  }
+  renderPlan(model, res, check);
 }
 
 function previewBanner() {
   if (!preview) return '';
-  return `<div class="status status-bad"><p class="status-sub"><strong>Previewing a change:</strong> ${esc(preview.text)} This only changes this page, not any prescription.
+  return `<div class="status status-bad"><p class="status-sub"><strong>Previewing a change:</strong> ${esc(preview.text)} Undo the preview to return to your original inputs. Confirm any proposed change with your pharmacist or prescriber.
     <button type="button" class="btn btn-secondary" data-action="undo-fix" style="margin-top:8px">Undo this change</button></p></div>`;
 }
 
@@ -506,7 +529,7 @@ function doseReasons(model, chk, times, i, k) {
 }
 
 function brokenLines(model, chk) {
-  const lines = [];
+  const lines = chk.counts.map((count) => count.text);
   for (const c of chk.timing) if (!c.ok) lines.push(`${model.meds[c.med].name} at ${formatTime(c.t)}: ${c.text}`);
   for (const g of chk.gaps) if (!g.ok) lines.push(g.text);
   for (const rc of chk.rules) {
@@ -528,10 +551,9 @@ function slotsOf(model, times) {
   return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([t, doses]) => ({ t, doses }));
 }
 
-function renderPlan(model, res) {
+function renderPlan(model, res, chk) {
   const { times } = res;
-  lastPlan = { model, times };
-  const chk = checkPlan(model, times);
+  lastPlan = preview ? null : { model, times };
   const naive = mealRoutinePlan(model);
   const naiveChk = checkPlan(model, naive);
   const nd = distinctTimes(naive);
@@ -543,11 +565,11 @@ function renderPlan(model, res) {
   if (naiveChk.broken > 0 && res.distinct > nd) {
     takeaway = `${plural(res.distinct - nd, 'extra pill time')} a day keeps the ${plural(naiveChk.broken, 'rule')} the shortcut breaks.`;
   } else if (naiveChk.broken > 0) {
-    takeaway = `No more pill times than the shortcut, and none of its ${plural(naiveChk.broken, 'broken rule')}.`;
+    takeaway = 'At most as many pill times as the shortcut, with every entered rule satisfied.';
   } else if (res.distinct < nd) {
     takeaway = `${plural(nd - res.distinct, 'fewer pill time')} a day than the shortcut, with every rule kept.`;
   } else {
-    takeaway = 'For these rules the simple meal-time routine already works. TimeApart confirms that nothing is broken.';
+    takeaway = 'The meal-time routine also fits these rules.';
   }
 
   const naiveBroken = brokenLines(model, naiveChk);
@@ -567,15 +589,15 @@ function renderPlan(model, res) {
     <div class="status status-ok">
       <p class="status-big">${plural(res.distinct, 'pill time')} a day</p>
       <p class="status-sub">
-        <span class="badge ${chk.ok ? 'badge-ok' : 'badge-bad'}">${chk.ok ? (chk.total === 1 ? '1 check passes' : `All ${chk.total} checks pass`) : `${chk.broken} of ${chk.total} checks fail`}</span>
-        ${res.optimal ? 'This is the fewest possible for these rules.' : 'Best plan found within the time limit; one with fewer pill times may exist.'}
+        <span class="badge badge-ok">${chk.total === 1 ? '1 check passes' : `All ${chk.total} checks pass`}</span>
+        ${res.optimal ? 'Fewest among the times considered.' : 'Best plan found within the time limit; one with fewer pill times may exist.'}
       </p>
     </div>
 
-    <h3>Compared with tying every medicine to a meal</h3>
+    <h3>Compared with a meal-based routine</h3>
     <div class="compare">
       <div class="compare-card ${naiveChk.broken ? 'is-bad' : 'is-ok'}">
-        <p class="compare-title">Shortcut: pills with meals</p>
+        <p class="compare-title">Meal-based shortcut</p>
         <p class="compare-num">${plural(nd, 'pill time')} · ${naiveChk.broken ? `${plural(naiveChk.broken, 'rule')} broken` : 'no rules broken'}</p>
         ${naiveBroken.length ? `<ul>${naiveBroken.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}
       </div>
@@ -629,14 +651,15 @@ function renderPlan(model, res) {
         .join('')}
     </ol>
 
-    <h3>Next step</h3>
-    <p class="next-step">Take this plan to the pharmacist. Once they confirm it, print it for the fridge or add the reminders to a phone calendar.</p>
-    <div class="actions">
-      <button type="button" class="btn btn-primary" data-action="print">Print schedule card</button>
-      <button type="button" class="btn btn-secondary" data-action="ics">Download calendar reminders (.ics)</button>
-      <button type="button" class="btn btn-secondary" data-action="copy-link">Copy link to this plan</button>
-    </div>
-    <p class="copy-status" id="copy-status" role="status"></p>
+    ${preview ? '' : `
+      <h3>Review and share</h3>
+      <p class="next-step">Review the schedule and entered rules with your pharmacist or prescriber. The printable card includes both.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-primary" data-action="print">Print schedule and rules</button>
+        <button type="button" class="btn btn-secondary" data-action="ics">Download calendar reminders (.ics)</button>
+        <button type="button" class="btn btn-secondary" data-action="copy-link">Copy link to this plan</button>
+      </div>
+      <p class="copy-status" id="copy-status" role="status"></p>`}
 
     <details class="checks">
       <summary>${chk.total === 1 ? 'The 1 check' : `All ${chk.total} checks`}</summary>
@@ -652,22 +675,25 @@ function renderPlan(model, res) {
       </ul>
     </details>`;
 
-  renderPrint({ model, slots });
-  setJump(`${plural(res.distinct, 'pill time')} a day, ${chk.ok ? 'every rule kept' : 'some checks fail'}`, !chk.ok);
-  announce(`Plan updated: ${plural(res.distinct, 'pill time')} a day, ${chk.ok ? 'all checks pass' : `${chk.broken} checks fail`}.`);
+  renderPrint(preview ? null : { model, slots });
+  const title = `${plural(res.distinct, 'pill time')} a day`;
+  setOverview(title, takeaway, 'ready');
+  announce(`${title}. ${chk.total === 1 ? '1 check passes.' : `All ${chk.total} checks pass.`}`);
 }
 
-function renderNoPlan(model, res) {
+function renderNoPlan(res) {
   lastPlan = null;
   renderPrint(null);
-  if (res.status === 'unknown') {
+  if (res.status === 'unknown' || res.status === 'invalid-result') {
+    const title = res.status === 'unknown' ? 'The search ran out of time' : 'The plan could not be verified';
+    const detail = 'Review the entered rules or take them to your pharmacist for help.';
     $('#results-body').innerHTML = `${previewBanner()}
       <div class="status status-bad">
-        <p class="status-big">The search ran out of time</p>
-        <p class="status-sub">This regimen has too many combinations to finish in the browser. Try fewer doses per day or fewer medicines at once.</p>
+        <p class="status-big">${title}</p>
+        <p class="status-sub">${detail}</p>
       </div>`;
-    setJump('Search ran out of time', true);
-    announce('The search ran out of time.');
+    setOverview(title, detail, 'conflict');
+    announce(title);
     return;
   }
 
@@ -682,7 +708,7 @@ function renderNoPlan(model, res) {
     ${previewBanner()}
     <div class="status status-bad">
       <p class="status-big">No schedule fits all of these rules</p>
-      <p class="status-sub">TimeApart tried every allowed time between ${formatTime(model.wake)} and ${formatTime(model.bed)}. No combination keeps every rule, so it shows what is in conflict and which single change would make a plan possible.</p>
+      <p class="status-sub">No combination of the times considered satisfied all the entered rules. Review the conflict and any changes the planner found.</p>
     </div>
     ${unary.length ? `<h3>Why</h3><ul>${unary.map((u) => `<li>${esc(u.reason)}</li>`).join('')}</ul>` : ''}
     ${
@@ -709,8 +735,8 @@ function renderNoPlan(model, res) {
     }
     ${diag.incomplete ? '<p class="note">Not every possible change was tried within the time limit.</p>' : ''}
     <p class="note">“Preview” shows the plan with that one change. It changes this page only.</p>`;
-  setJump('No schedule fits these rules', true);
-  announce('No schedule fits all of these rules. Suggestions are listed.');
+  setOverview('No plan fits every rule', 'Review the conflict and preview changes that could make a schedule possible.', 'conflict');
+  announce('No schedule fits all of these rules.');
 }
 
 function renderPrint(data) {
@@ -722,14 +748,14 @@ function renderPrint(data) {
   const { model, slots } = data;
   const today = new Date().toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' });
   el.innerHTML = `
-    <h1>Medicine times</h1>
+    <h1>Medicine schedule for review</h1>
     <p>Wake ${formatTime(model.wake)} · Bed ${formatTime(model.bed)} · ${esc(model.meals.map((m) => `${m.label} ${formatTime(m.t)}`).join(' · '))}</p>
     <table>
       <thead><tr><th>Time</th><th>Take</th><th>Done</th></tr></thead>
       <tbody>
         ${slots
           .map(
-            (s) => `<tr><td><strong>${formatTime(s.t)}</strong><br>${esc(anchorText(model, s.t))}</td>
+            (s) => `<tr><td><strong>${formatTime(s.t)}</strong>${s.t >= DAY ? ' (next day)' : ''}<br>${esc(anchorText(model, s.t))}</td>
             <td>${s.doses
               .map(({ i, k }) => {
                 const med = model.meds[i];
@@ -740,7 +766,12 @@ function renderPrint(data) {
           .join('')}
       </tbody>
     </table>
-    <p class="small">Planned with TimeApart on ${esc(today)}. It follows only the rules that were entered. Check this plan with your pharmacist.</p>`;
+    <h2>Rules entered</h2>
+    <ul>
+      ${model.meds.map((med) => `<li>${esc(med.name)} · ${med.doses}× daily · ${esc(timingLabel(med.food))}${med.doses > 1 ? ` · at least ${formatDuration(med.gap)} between doses` : ''}${med.courseDays ? ` · ${plural(med.courseDays, 'day')} entered` : ''}</li>`).join('')}
+      ${model.rules.map((r) => `<li>${esc(ruleText(model, r))}</li>`).join('')}
+    </ul>
+    <p class="small">Prepared on ${esc(today)}. Please review the timing and instructions with a pharmacist or prescriber before using this schedule.</p>`;
 }
 
 // ---------- export & share ----------
@@ -761,6 +792,7 @@ function downloadICS() {
 }
 
 async function copyLink() {
+  if (!lastPlan || preview) return;
   writeHash();
   const status = $('#copy-status');
   const url = location.href;
@@ -793,7 +825,7 @@ function init() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     runPlan();
-    focusResults();
+    focusSection('results-heading');
   });
   document.addEventListener('click', onClick);
 }
