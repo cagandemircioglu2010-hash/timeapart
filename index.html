@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TimeApart — medicine timing planner</title>
+  <meta name="description" content="Turn label rules like “take 4 hours apart from calcium” into a daily medicine schedule with the fewest pill times. Runs in your browser.">
+  <meta name="theme-color" content="#0f6b5c">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f6b5c'/%3E%3Crect x='5' y='12' width='9' height='8' rx='4' fill='white'/%3E%3Crect x='18' y='12' width='9' height='8' rx='4' fill='%23a7e3d4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="src/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#results-heading">Skip to the plan</a>
+
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" aria-label="TimeApart home">
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+          <rect width="32" height="32" rx="8" fill="currentColor"/>
+          <rect x="5" y="12" width="9" height="8" rx="4" fill="#fff"/>
+          <rect x="18" y="12" width="9" height="8" rx="4" fill="#a7e3d4"/>
+        </svg>
+        <span>TimeApart</span>
+      </a>
+      <a class="header-link" href="https://github.com/cagandemircioglu2010-hash/timeapart">Source code</a>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="intro wrap" aria-labelledby="intro-heading">
+      <h1 id="intro-heading">Fit every medicine timing rule into the fewest pill times a day</h1>
+      <p class="lede">
+        For family caregivers juggling label instructions like <q>take 30–60 minutes before breakfast</q> or
+        <q>take 2 hours before or 6 hours after calcium</q>. Enter the day, the medicines and the spacing rules.
+        TimeApart checks every allowed time and returns the schedule with the fewest pill times that breaks no rule,
+        or explains exactly why no schedule exists.
+      </p>
+      <div class="examples" role="group" aria-labelledby="examples-label">
+        <span id="examples-label" class="examples-label">Try an example:</span>
+        <button type="button" class="chip" data-sample="antibiotic" aria-pressed="false">New antibiotic</button>
+        <button type="button" class="chip" data-sample="conflict" aria-pressed="false">Rules that can’t fit</button>
+        <button type="button" class="chip" data-sample="blank" aria-pressed="false">Start blank</button>
+      </div>
+      <p class="sample-note" id="sample-note"></p>
+      <a class="jump" id="jump" href="#results-heading">See the plan ↓</a>
+    </section>
+
+    <div class="wrap layout">
+      <form id="planner" class="planner" novalidate aria-labelledby="planner-heading">
+        <h2 id="planner-heading" class="visually-hidden">Your medicines and day</h2>
+
+        <fieldset class="panel" id="day-panel">
+          <legend><span class="step">1</span> The day</legend>
+          <div id="day-fields"></div>
+        </fieldset>
+
+        <fieldset class="panel" id="meds-panel">
+          <legend><span class="step">2</span> Medicines</legend>
+          <p class="hint">Copy how often and when from the label. “Hours between doses” only matters for medicines taken more than once a day.</p>
+          <div id="med-list" class="med-list"></div>
+          <button type="button" class="btn btn-secondary" data-action="add-med">+ Add medicine</button>
+        </fieldset>
+
+        <fieldset class="panel" id="rules-panel">
+          <legend><span class="step">3</span> Spacing rules from the label</legend>
+          <p class="hint">A label that says <q>take 4 hours apart from calcium</q> becomes 4 h before or 4 h after. Leave a box at 0 if the label only mentions one direction.</p>
+          <div id="rule-list" class="rule-list"></div>
+          <button type="button" class="btn btn-secondary" data-action="add-rule">+ Add spacing rule</button>
+        </fieldset>
+
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Plan my day</button>
+          <span class="hint">The plan also updates as you type.</span>
+        </div>
+      </form>
+
+      <section class="results" id="results" aria-labelledby="results-heading">
+        <h2 id="results-heading" tabindex="-1">Your plan</h2>
+        <div id="results-body"></div>
+        <p class="safety">
+          <strong>Planning aid, not medical advice.</strong> TimeApart does not know drug interactions; it only applies the rules you enter.
+          Confirm any new schedule with a pharmacist or prescriber before changing how medicines are taken.
+        </p>
+      </section>
+    </div>
+
+    <p id="live" class="visually-hidden" aria-live="polite"></p>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <section aria-labelledby="how-heading">
+        <h2 id="how-heading">How it works</h2>
+        <p>Each dose may only go at times its own rule allows (with a meal, on an empty stomach, before breakfast…). A branch-and-bound search then tries combinations, dropping any that break a spacing rule, and proves which plan needs the fewest separate pill times. Ties go to times next to waking, meals or bedtime, which are easier to remember. Every plan is re-checked by a separate checker, which produces the ✓ and ✗ lines.</p>
+        <p>Everything runs in your browser. Nothing is uploaded. When you edit or share a plan it is stored only in the page address after the <code>#</code>, which browsers do not send to the server.</p>
+      </section>
+      <section aria-labelledby="sources-heading">
+        <h2 id="sources-heading">Where the example rules come from</h2>
+        <p>The example people and regimens are fictional. Their timing rules are taken from these public sources; dose counts and hours between doses are illustrative.</p>
+        <ul id="source-list" class="source-list"></ul>
+      </section>
+    </div>
+  </footer>
+
+  <div id="print-card" class="print-card" aria-hidden="true"></div>
+  <noscript><p class="wrap">TimeApart needs JavaScript to plan the day.</p></noscript>
+</body>
+</html>

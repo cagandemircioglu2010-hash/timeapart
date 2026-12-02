@@ -1,0 +1,12 @@
+{
+  "name": "timeapart",
+  "version": "1.0.0",
+  "description": "Fit every medicine timing rule into the fewest pill times a day.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "python3 -m http.server 8080"
+  },
+  "license": "MIT"
+}
